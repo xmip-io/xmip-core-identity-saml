@@ -1,4 +1,7 @@
 #![forbid(unsafe_code)]
+// A Party's bytes and text are read here: every offset, length and index is
+// checked and refused when it does not fit, never wrapped or a panic.
+#![warn(clippy::arithmetic_side_effects, clippy::indexing_slicing)]
 
 //! Identify by saml: a SAML 2.0 assertion's subject and issuer, read and not
 //! verified.
@@ -97,6 +100,11 @@ impl TransportIdentifier for Saml {
         identify::mechanism::saml()
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "a UTF-8 error says only where the text breaks, a position in a bearer proof; \
+                  the refusal says what broke"
+    )]
     fn identify(&self, arrival: &StreamArrival<'_>) -> Result<Option<Presented>, IdentifyError> {
         if arrival.arriving() != Arriving::Pushed {
             return Ok(None);
@@ -135,8 +143,15 @@ impl MessageIdentifier for Saml {
         let Some(assertion) = Assertion::scan(xml)? else {
             return Ok(None);
         };
-        let proof = codec::base64::encode(&xml.as_bytes()[assertion.span.0..assertion.span.1]);
-        Ok(Some(self.present(&assertion, proof)))
+        let signed = xml
+            .as_bytes()
+            .get(assertion.span.0..assertion.span.1)
+            .ok_or_else(|| {
+                IdentifyError::new("the SAML assertion lies outside the message it was read from")
+            })?;
+        Ok(Some(
+            self.present(&assertion, codec::base64::encode(signed)),
+        ))
     }
 }
 
@@ -208,7 +223,7 @@ mod tests {
         );
         assert_eq!(
             claim.proof(evidence::SAML_ASSERTION),
-            Some(properties[0].1.as_str())
+            arrival.property(HTTP_FORM_SAML_RESPONSE)
         );
     }
 

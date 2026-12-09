@@ -255,6 +255,12 @@ fn attribute(tag: &Tag<'_>, name: &str) -> Result<Option<String>, IdentifyError>
 mod tests {
     use super::*;
 
+    /// The text the assertion's span covers in `xml`.
+    fn spanned<'a>(xml: &'a str, assertion: &Assertion) -> &'a str {
+        xml.get(assertion.span.0..assertion.span.1)
+            .expect("the span should lie in the document it was read from")
+    }
+
     const RESPONSE: &str = r#"<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol"
     xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="r1">
   <saml:Issuer>https://idp.example/metadata</saml:Issuer>
@@ -282,8 +288,8 @@ mod tests {
             assertion.format.as_deref(),
             Some("urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress")
         );
-        assert!(RESPONSE[assertion.span.0..assertion.span.1].starts_with("<saml:Assertion"));
-        assert!(RESPONSE[assertion.span.0..assertion.span.1].ends_with("</saml:Assertion>"));
+        assert!(spanned(RESPONSE, &assertion).starts_with("<saml:Assertion"));
+        assert!(spanned(RESPONSE, &assertion).ends_with("</saml:Assertion>"));
     }
 
     #[test]
@@ -305,7 +311,7 @@ mod tests {
             .expect("the document should carry an assertion");
 
         assert_eq!(assertion.name_id, "party-x");
-        assert!(xml[assertion.span.0..assertion.span.1].ends_with("</saml:Assertion>"));
+        assert!(spanned(xml, &assertion).ends_with("</saml:Assertion>"));
     }
 
     #[test]
