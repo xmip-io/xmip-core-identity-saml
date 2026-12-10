@@ -255,6 +255,12 @@ fn attribute(tag: &Tag<'_>, name: &str) -> Result<Option<String>, IdentifyError>
 mod tests {
     use super::*;
 
+    /// The text the assertion's span covers in `xml`.
+    fn spanned<'a>(xml: &'a str, assertion: &Assertion) -> &'a str {
+        xml.get(assertion.span.0..assertion.span.1)
+            .expect("the span should lie in the document it was read from")
+    }
+
     const RESPONSE: &str = r#"<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol"
     xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="r1">
   <saml:Issuer>https://idp.example/metadata</saml:Issuer>
@@ -273,8 +279,8 @@ mod tests {
     #[test]
     fn the_issuer_and_name_id_are_read_whatever_the_prefix_and_unescaped() {
         let assertion = Assertion::scan(RESPONSE)
-            .expect("read")
-            .expect("an assertion");
+            .expect("the document should be read")
+            .expect("the document should carry an assertion");
 
         assert_eq!(assertion.issuer, "https://idp.example/metadata");
         assert_eq!(assertion.name_id, "jane&co@party-x.example");
@@ -282,8 +288,8 @@ mod tests {
             assertion.format.as_deref(),
             Some("urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress")
         );
-        assert!(RESPONSE[assertion.span.0..assertion.span.1].starts_with("<saml:Assertion"));
-        assert!(RESPONSE[assertion.span.0..assertion.span.1].ends_with("</saml:Assertion>"));
+        assert!(spanned(RESPONSE, &assertion).starts_with("<saml:Assertion"));
+        assert!(spanned(RESPONSE, &assertion).ends_with("</saml:Assertion>"));
     }
 
     #[test]
@@ -300,10 +306,12 @@ mod tests {
             "</saml:Assertion>",
         );
 
-        let assertion = Assertion::scan(xml).expect("read").expect("an assertion");
+        let assertion = Assertion::scan(xml)
+            .expect("the document should be read")
+            .expect("the document should carry an assertion");
 
         assert_eq!(assertion.name_id, "party-x");
-        assert!(xml[assertion.span.0..assertion.span.1].ends_with("</saml:Assertion>"));
+        assert!(spanned(xml, &assertion).ends_with("</saml:Assertion>"));
     }
 
     #[test]
@@ -311,7 +319,9 @@ mod tests {
         let xml =
             "<Assertion><Issuer>idp</Issuer><Subject><NameID>u</NameID></Subject></Assertion>";
 
-        let assertion = Assertion::scan(xml).expect("read").expect("an assertion");
+        let assertion = Assertion::scan(xml)
+            .expect("the document should be read")
+            .expect("the document should carry an assertion");
 
         assert_eq!(assertion.issuer, "idp");
         assert_eq!(assertion.name_id, "u");
@@ -329,7 +339,9 @@ mod tests {
             "<saml:AttributeValue>buyer</saml:AttributeValue></saml:Attribute>",
             "</saml:AttributeStatement></saml:Assertion>",
         );
-        let assertion = Assertion::scan(xml).expect("read").expect("an assertion");
+        let assertion = Assertion::scan(xml)
+            .expect("the document should be read")
+            .expect("the document should carry an assertion");
 
         assert_eq!(
             assertion.attribute_value(|name| name == "urn:role"),
@@ -342,7 +354,7 @@ mod tests {
     #[test]
     fn a_document_without_an_assertion_has_nothing_to_read() {
         assert_eq!(
-            Assertion::scan("<order><Assertions/></order>").expect("read"),
+            Assertion::scan("<order><Assertions/></order>").expect("the document should be read"),
             None
         );
     }
@@ -352,7 +364,7 @@ mod tests {
         let xml = "<samlp:Response xmlns:samlp=\"urn:p\" xmlns:saml=\"urn:s\">\
                    <saml:EncryptedAssertion>x</saml:EncryptedAssertion></samlp:Response>";
 
-        let failure = Assertion::scan(xml).expect_err("encrypted");
+        let failure = Assertion::scan(xml).expect_err("an encrypted assertion should be refused");
 
         assert!(failure.message.contains("encrypted"), "{failure}");
     }
@@ -362,14 +374,16 @@ mod tests {
         let xml = "<saml:Assertion xmlns:saml=\"urn:s\"><saml:Issuer>idp</saml:Issuer>\
                    <saml:Subject/></saml:Assertion>";
 
-        let failure = Assertion::scan(xml).expect_err("no NameID");
+        let failure =
+            Assertion::scan(xml).expect_err("an assertion without a NameID should be refused");
 
         assert!(failure.message.contains("NameID"), "{failure}");
     }
 
     #[test]
     fn text_that_is_not_xml_is_refused_saying_so() {
-        let failure = Assertion::scan("<Assertion><Issuer>").expect_err("not XML");
+        let failure = Assertion::scan("<Assertion><Issuer>")
+            .expect_err("text that is not XML should be refused");
 
         assert!(failure.message.contains("not XML"), "{failure}");
     }

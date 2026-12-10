@@ -1,4 +1,7 @@
 #![forbid(unsafe_code)]
+// A Party's bytes and text are read here: every offset, length and index is
+// checked and refused when it does not fit, never wrapped or a panic.
+#![warn(clippy::arithmetic_side_effects, clippy::indexing_slicing)]
 
 //! Identify by saml: a SAML 2.0 assertion's subject and issuer, read and not
 //! verified.
@@ -97,6 +100,11 @@ impl TransportIdentifier for Saml {
         identify::mechanism::saml()
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "a UTF-8 error says only where the text breaks, a position in a bearer proof; \
+                  the refusal says what broke"
+    )]
     fn identify(&self, arrival: &StreamArrival<'_>) -> Result<Option<Presented>, IdentifyError> {
         if arrival.arriving() != Arriving::Pushed {
             return Ok(None);
@@ -135,8 +143,15 @@ impl MessageIdentifier for Saml {
         let Some(assertion) = Assertion::scan(xml)? else {
             return Ok(None);
         };
-        let proof = codec::base64::encode(&xml.as_bytes()[assertion.span.0..assertion.span.1]);
-        Ok(Some(self.present(&assertion, proof)))
+        let signed = xml
+            .as_bytes()
+            .get(assertion.span.0..assertion.span.1)
+            .ok_or_else(|| {
+                IdentifyError::new("the SAML assertion lies outside the message it was read from")
+            })?;
+        Ok(Some(
+            self.present(&assertion, codec::base64::encode(signed)),
+        ))
     }
 }
 
@@ -189,8 +204,8 @@ mod tests {
         let arrival = StreamArrival::new(Arriving::Pushed, "https://x/acs", &properties);
 
         let claim = TransportIdentifier::identify(&Saml::posted(), &arrival)
-            .expect("read")
-            .expect("a claim");
+            .expect("the assertion should be read")
+            .expect("the assertion should make a claim");
 
         assert_eq!(claim.value, "party-x");
         assert_eq!(claim.established, Established::Passed);
@@ -208,7 +223,7 @@ mod tests {
         );
         assert_eq!(
             claim.proof(evidence::SAML_ASSERTION),
-            Some(properties[0].1.as_str())
+            arrival.property(HTTP_FORM_SAML_RESPONSE)
         );
     }
 
@@ -223,8 +238,8 @@ mod tests {
         let arrival = StreamArrival::new(Arriving::Pushed, "https://x/acs", &properties);
 
         TransportIdentifier::identify(&Saml::posted(), &arrival)
-            .expect("read")
-            .expect("a claim")
+            .expect("the assertion should be read")
+            .expect("the assertion should make a claim")
     }
 
     fn upn_statement(text: &str) -> String {
@@ -299,7 +314,7 @@ mod tests {
 
         assert!(
             TransportIdentifier::identify(&Saml::posted(), &arrival)
-                .expect("read")
+                .expect("the assertion should be read")
                 .is_none()
         );
     }
@@ -312,8 +327,8 @@ mod tests {
         )];
         let arrival = StreamArrival::new(Arriving::Pushed, "https://x/acs", &properties);
 
-        let failure =
-            TransportIdentifier::identify(&Saml::posted(), &arrival).expect_err("not base64");
+        let failure = TransportIdentifier::identify(&Saml::posted(), &arrival)
+            .expect_err("a response that is not base64 should be refused");
 
         assert!(failure.message.contains("not base64"), "{failure}");
     }
@@ -326,8 +341,8 @@ mod tests {
         );
         let arrival = StreamArrival::new(Arriving::Pushed, "https://x/acs", &properties);
 
-        let failure =
-            TransportIdentifier::identify(&Saml::posted(), &arrival).expect_err("no assertion");
+        let failure = TransportIdentifier::identify(&Saml::posted(), &arrival)
+            .expect_err("a response without an assertion should be refused");
 
         assert!(failure.message.contains("no Assertion"), "{failure}");
     }
@@ -335,8 +350,8 @@ mod tests {
     #[test]
     fn an_assertion_in_the_content_is_read_on_the_message_layer_and_encoded_as_proof() {
         let claim = MessageIdentifier::identify(&Saml::posted(), &message(RESPONSE.as_bytes()))
-            .expect("read")
-            .expect("a claim");
+            .expect("the assertion should be read")
+            .expect("the assertion should make a claim");
 
         assert_eq!(claim.value, "party-x");
         assert_eq!(
@@ -344,9 +359,12 @@ mod tests {
             Layer::Transport,
             "the mechanism decides the layer"
         );
-        let proof = claim.proof(evidence::SAML_ASSERTION).expect("proof");
+        let proof = claim
+            .proof(evidence::SAML_ASSERTION)
+            .expect("the claim should carry the assertion as proof");
         let decoded =
-            String::from_utf8(codec::base64::decode(proof).expect("base64")).expect("text");
+            String::from_utf8(codec::base64::decode(proof).expect("the proof should be base64"))
+                .expect("the proof should decode to text");
         assert!(decoded.starts_with("<saml:Assertion"));
         assert!(decoded.ends_with("</saml:Assertion>"));
     }
@@ -355,12 +373,12 @@ mod tests {
     fn content_without_an_assertion_presents_nothing() {
         assert!(
             MessageIdentifier::identify(&Saml::posted(), &message(b"<Order/>"))
-                .expect("read")
+                .expect("the assertion should be read")
                 .is_none()
         );
         assert!(
             MessageIdentifier::identify(&Saml::posted(), &message(&[0xff, 0xfe]))
-                .expect("read")
+                .expect("the assertion should be read")
                 .is_none()
         );
     }
@@ -372,7 +390,7 @@ mod tests {
 
         assert!(
             TransportIdentifier::identify(&Saml::posted(), &arrival)
-                .expect("read")
+                .expect("the assertion should be read")
                 .is_none()
         );
     }
