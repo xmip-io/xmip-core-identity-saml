@@ -49,8 +49,8 @@ pub mod assertion;
 use context::property::HTTP_FORM_SAML_RESPONSE;
 use identify::evidence;
 use identify::saml;
-use identify::{IdentifyError, MessageIdentifier, Presented, StreamArrival, TransportIdentifier};
-use message::Message;
+use identify::{IdentifyError, Presented, StreamArrival, StreamIdentifier, TransportIdentifier};
+use stream::Stream;
 use xcore::{Arriving, Mechanism};
 
 pub use assertion::Assertion;
@@ -124,16 +124,13 @@ impl TransportIdentifier for Saml {
     }
 }
 
-impl MessageIdentifier for Saml {
+impl StreamIdentifier for Saml {
     fn mechanism(&self) -> Mechanism {
         TransportIdentifier::mechanism(self)
     }
 
-    fn identify(&self, message: &Message) -> Result<Option<Presented>, IdentifyError> {
-        let Some(section) = message.sections().first() else {
-            return Ok(None);
-        };
-        let Some(xml) = identify::text(&section.stream)? else {
+    fn identify(&self, stream: &Stream) -> Result<Option<Presented>, IdentifyError> {
+        let Some(xml) = identify::text(stream)? else {
             return Ok(None);
         };
         if !xml.contains("Assertion") {
@@ -147,7 +144,7 @@ impl MessageIdentifier for Saml {
             .as_bytes()
             .get(assertion.span.0..assertion.span.1)
             .ok_or_else(|| {
-                IdentifyError::new("the SAML assertion lies outside the message it was read from")
+                IdentifyError::new("the SAML assertion lies outside the content it was read from")
             })?;
         Ok(Some(
             self.present(&assertion, codec::base64::encode(signed)),
@@ -158,10 +155,7 @@ impl MessageIdentifier for Saml {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use context::MessageContext;
-    use message::{MessageSection, MessageTreatment};
-    use stream::Stream;
-    use xcore::{Established, Layer, MessageId, SectionId, StreamId};
+    use xcore::{Established, Layer, StreamId};
 
     const RESPONSE: &str = concat!(
         r#"<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol""#,
@@ -184,18 +178,8 @@ mod tests {
         )]
     }
 
-    fn message(bytes: &[u8]) -> Message {
-        Message::received(
-            MessageId::new(1),
-            vec![MessageSection {
-                section_id: SectionId::new(2),
-                name: None,
-                stream: Stream::new(StreamId::new(3), bytes.to_vec(), None),
-                contract: None,
-            }],
-            MessageContext::new(),
-            MessageTreatment::default(),
-        )
+    fn content(bytes: &[u8]) -> Stream {
+        Stream::new(StreamId::new(3), bytes.to_vec(), None)
     }
 
     #[test]
@@ -349,7 +333,7 @@ mod tests {
 
     #[test]
     fn an_assertion_in_the_content_is_read_on_the_message_layer_and_encoded_as_proof() {
-        let claim = MessageIdentifier::identify(&Saml::posted(), &message(RESPONSE.as_bytes()))
+        let claim = StreamIdentifier::identify(&Saml::posted(), &content(RESPONSE.as_bytes()))
             .expect("the assertion should be read")
             .expect("the assertion should make a claim");
 
@@ -372,12 +356,12 @@ mod tests {
     #[test]
     fn content_without_an_assertion_presents_nothing() {
         assert!(
-            MessageIdentifier::identify(&Saml::posted(), &message(b"<Order/>"))
+            StreamIdentifier::identify(&Saml::posted(), &content(b"<Order/>"))
                 .expect("the assertion should be read")
                 .is_none()
         );
         assert!(
-            MessageIdentifier::identify(&Saml::posted(), &message(&[0xff, 0xfe]))
+            StreamIdentifier::identify(&Saml::posted(), &content(&[0xff, 0xfe]))
                 .expect("the assertion should be read")
                 .is_none()
         );

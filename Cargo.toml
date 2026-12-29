@@ -12,20 +12,15 @@ path = "src/lib.rs"
 
 [dependencies]
 # A Technology depends on its parent Capability, never the reverse
-# (repository-model.md). The mechanism is xmip-core's; the Message is the
-# Foundation's, for the message layer this mechanism also travels on.
+# (repository-model.md). The mechanism is xmip-core's; the Stream is the
+# Foundation's, whose content this mechanism also travels in.
 identify = { workspace = true }
 xcore = { workspace = true }
-message = { workspace = true }
+stream = { workspace = true }
 # The assertion read by the estate's one XML reader (`codec::xml::tree`).
 codec = { workspace = true }
-# The names the transport writes on the arrival (context::property), and
-# the context a Message is built over.
+# The names the transport writes on the arrival (context::property).
 context = { workspace = true }
-
-[dev-dependencies]
-# The Stream a Message is built over, for the tests only.
-stream = { workspace = true }
 
 [lints]
 workspace = true
