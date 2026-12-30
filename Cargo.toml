@@ -1,10 +1,10 @@
 [package]
-name = "xmip-core-identify-saml"
+name = "xmip-core-identity-saml"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-repository = "https://github.com/xmip-io/xmip-core-identify-saml"
-description = "Identify by saml: reads a SAML 2.0 assertion's subject and issuer, unverified, from a posted response or from the content, with the assertion riding as proof for the second gate. A xmip-core-identify technology."
+repository = "https://github.com/xmip-io/xmip-core-identity-saml"
+description = "Identity by SAML 2.0: reads an assertion's subject and issuer, and verifies its signature and conditions against the identity provider's metadata. A xmip-core-identity technology."
 publish.workspace = true
 
 [lib]
@@ -14,13 +14,34 @@ path = "src/lib.rs"
 # A Technology depends on its parent Capability, never the reverse
 # (repository-model.md). The mechanism is xmip-core's; the Stream is the
 # Foundation's, whose content this mechanism also travels in.
-identify = { workspace = true }
+# A Technology depends on its parent Capability, never the reverse
+# (repository-model.md): authenticate for the trait and Presented, context
+# for Verified, xcore for the mechanism catalog.
+identity = { workspace = true }
 xcore = { workspace = true }
-stream = { workspace = true }
+stream = { workspace = true, optional = true }
 # The assertion read by the estate's one XML reader (`codec::xml::tree`).
 codec = { workspace = true }
 # The names the transport writes on the arrival (context::property).
 context = { workspace = true }
+# The assertion arrives as base 64 (codec); the signature is RSA-SHA256,
+# rsa's PKCS #1 v1.5 (its `pkcs1v15` feature), and the digest SHA-256.
+rsa = { version = "0.10", features = ["pkcs1v15"], optional = true }
+# The estate's one certificate reader (`tls::certificate`), which reads the
+# IdP certificate's public key and nothing else (no chain is verified here);
+# its PEM is codec's.
+tls = { workspace = true, optional = true }
+
+# Each act of this technology is a feature, so a build links the ones it uses.
+[features]
+default = ["identify", "authenticate"]
+identify = ["dep:stream"]
+authenticate = ["dep:rsa", "dep:tls"]
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+# The tests mint an IdP key: rsa draws from rand_core 0.10, the generation
+# rand 0.10 is on.
+rand = "0.10"

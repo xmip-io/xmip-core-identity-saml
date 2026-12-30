@@ -1,12 +1,49 @@
-# xmip-core-identify-saml
+# xmip-core-identity-saml
 
-Identify by saml: reads a SAML 2.0 assertion's subject and issuer, unverified, from a posted response or from the content, with the assertion riding as proof for the second gate. A technology of [xmip-core-identify](https://github.com/xmip-io/xmip-core-identify).
+Identity by SAML 2.0. A technology of
+[xmip-core-identity](https://github.com/xmip-io/xmip-core-identity), each of
+whose acts is a feature: `identify` and `authenticate`.
+
+## Identify
+
+Identify by saml: reads a SAML 2.0 assertion's subject and issuer, unverified, from a posted response or from the content, with the assertion riding as proof for the second gate.
 
 The assertion is read by the estate's one XML reader (`codec::xml::tree`), the
-reader `authenticate/saml` reads the verified assertion with, and follows the
+reader `identity_saml::authenticate` reads the verified assertion with, and follows the
 nesting: the `Issuer`, the `Subject`'s `NameID` and the attribute statements it
 reads are the assertion's own children, the same ones the second gate reads, so a
 `Subject` planted in the unsigned `Signature` is never the claim.
+
+## Authenticate
+
+Authenticate by SAML (Security Assertion Markup Language): verifies an assertion's signature and conditions against the identity provider's (IdP) certificate.
+
+It is inward alone: Xmip presents no assertion. `xmip-service` does not link
+it (open problem 33).
+
+It verifies an enveloped XML signature inside the assertion — RSA-SHA256 over
+the exclusively canonicalized `SignedInfo`, SHA-256 over the assertion without
+its `Signature` — against the IdP certificate held as configuration, its key
+read by the estate's one certificate reader (`tls::certificate`) and its PEM
+by `codec::pem` (ADR-0033, amendment 2026-11-13). The
+document is the assertion, or a `Response` with exactly one `Assertion`
+child; the `Signature` is the assertion's child and holds `SignedInfo`,
+`SignatureValue` and at most a bare `KeyInfo`, all in the XML-DSig
+namespace, so nothing can be planted in the one part the signature does not
+cover. What the assertion says is then read from its own children, never by
+a search: the issuer and the subject, mandatory `Conditions` with a
+`NotOnOrAfter` and an `AudienceRestriction` naming this node, and a bearer
+`SubjectConfirmation` whose data has not expired. The issuer and audience are
+required when the verifier is made, and the issuer, audience and expiry
+checks are the capability's `identity::authenticate::claims`. An assertion that proves
+is spent by its `ID`, and refused when presented again before it expires.
+The parser caps nesting before anything is verified.
+
+It covers a stated subset of exclusive canonicalization and refuses
+everything outside it by name: other algorithms, other transforms, a
+signature on the `Response` only, encrypted assertions, comments, processing
+instructions and CDATA. The confirmation's `Recipient` and `InResponseTo` are
+not checked.
 
 ## Verification
 

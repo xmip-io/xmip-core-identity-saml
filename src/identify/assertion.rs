@@ -23,7 +23,7 @@
 //! signature check is refused there whatever this read.
 
 use codec::xml::{Event, Malformed, Reader, Tag};
-use identify::IdentifyError;
+use identity::identify::IdentifyError;
 
 /// What the first gate reads out of an assertion.
 #[derive(Clone, Debug, Eq, PartialEq)]
