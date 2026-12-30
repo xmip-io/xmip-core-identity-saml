@@ -79,7 +79,7 @@ impl Element {
                 out.push_str(prefix);
                 out.push_str("=\"");
             }
-            escape_attribute(uri, out);
+            codec::xml::canonical::attribute(uri, out);
             out.push('"');
         }
         let mut attributes: Vec<&(String, String)> = self.attributes.iter().collect();
@@ -88,7 +88,7 @@ impl Element {
             out.push(' ');
             out.push_str(name);
             out.push_str("=\"");
-            escape_attribute(value, out);
+            codec::xml::canonical::attribute(value, out);
             out.push('"');
         }
         out.push('>');
@@ -103,7 +103,7 @@ impl Element {
                 Node::Element(element)
                     if left_out.is_some_and(|skipped| core::ptr::eq(element, skipped)) => {}
                 Node::Element(element) => element.render(&scope, &child_rendered, None, out),
-                Node::Text(text) => escape_text(text, out),
+                Node::Text(text) => codec::xml::canonical::text(text, out),
             }
         }
         out.push_str("</");
@@ -124,32 +124,6 @@ fn sort_key<'a>(name: &'a str, scope: &[(&'a str, &'a str)]) -> (&'a str, &'a st
             (uri, local)
         }
         None => ("", name),
-    }
-}
-
-fn escape_text(text: &str, out: &mut String) {
-    for character in text.chars() {
-        match character {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '\r' => out.push_str("&#xD;"),
-            other => out.push(other),
-        }
-    }
-}
-
-fn escape_attribute(value: &str, out: &mut String) {
-    for character in value.chars() {
-        match character {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '"' => out.push_str("&quot;"),
-            '\t' => out.push_str("&#x9;"),
-            '\n' => out.push_str("&#xA;"),
-            '\r' => out.push_str("&#xD;"),
-            other => out.push(other),
-        }
     }
 }
 
