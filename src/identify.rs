@@ -45,9 +45,9 @@ use context::property::HTTP_FORM_SAML_RESPONSE;
 use identity::identify::evidence;
 use identity::identify::saml;
 use identity::identify::{
-    IdentifyError, Presented, StreamArrival, StreamIdentifier, TransportIdentifier,
+    IdentifyError, Presented, StreamArrival, TransportIdentifier, XmipStreamIdentifier,
 };
-use stream::Stream;
+use stream::XmipStream;
 use xcore::{Arriving, Mechanism};
 
 pub use assertion::Assertion;
@@ -121,12 +121,12 @@ impl TransportIdentifier for Saml {
     }
 }
 
-impl StreamIdentifier for Saml {
+impl XmipStreamIdentifier for Saml {
     fn mechanism(&self) -> Mechanism {
         TransportIdentifier::mechanism(self)
     }
 
-    fn identify(&self, stream: &Stream) -> Result<Option<Presented>, IdentifyError> {
+    fn identify(&self, stream: &XmipStream) -> Result<Option<Presented>, IdentifyError> {
         let Some(xml) = identity::identify::text(stream)? else {
             return Ok(None);
         };
@@ -152,7 +152,7 @@ impl StreamIdentifier for Saml {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use xcore::{Established, Layer, StreamId};
+    use xcore::{Established, Layer, XmipStreamId};
 
     const RESPONSE: &str = concat!(
         r#"<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol""#,
@@ -175,8 +175,8 @@ mod tests {
         )]
     }
 
-    fn content(bytes: &[u8]) -> Stream {
-        Stream::new(StreamId::new(3), bytes.to_vec(), None)
+    fn content(bytes: &[u8]) -> XmipStream {
+        XmipStream::new(XmipStreamId::new(3), bytes.to_vec(), None)
     }
 
     #[test]
@@ -330,7 +330,7 @@ mod tests {
 
     #[test]
     fn an_assertion_in_the_content_is_read_on_the_message_layer_and_encoded_as_proof() {
-        let claim = StreamIdentifier::identify(&Saml::posted(), &content(RESPONSE.as_bytes()))
+        let claim = XmipStreamIdentifier::identify(&Saml::posted(), &content(RESPONSE.as_bytes()))
             .expect("the assertion should be read")
             .expect("the assertion should make a claim");
 
@@ -353,12 +353,12 @@ mod tests {
     #[test]
     fn content_without_an_assertion_presents_nothing() {
         assert!(
-            StreamIdentifier::identify(&Saml::posted(), &content(b"<Order/>"))
+            XmipStreamIdentifier::identify(&Saml::posted(), &content(b"<Order/>"))
                 .expect("the assertion should be read")
                 .is_none()
         );
         assert!(
-            StreamIdentifier::identify(&Saml::posted(), &content(&[0xff, 0xfe]))
+            XmipStreamIdentifier::identify(&Saml::posted(), &content(&[0xff, 0xfe]))
                 .expect("the assertion should be read")
                 .is_none()
         );
