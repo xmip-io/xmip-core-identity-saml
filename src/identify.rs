@@ -47,7 +47,7 @@ use identity::identify::saml;
 use identity::identify::{
     IdentifyError, Presented, StreamArrival, TransportIdentifier, XmipStreamIdentifier,
 };
-use stream::XmipStream;
+use stream::BaseStream;
 use xcore::{Arriving, Mechanism};
 
 pub use assertion::Assertion;
@@ -126,7 +126,7 @@ impl XmipStreamIdentifier for Saml {
         TransportIdentifier::mechanism(self)
     }
 
-    fn identify(&self, stream: &XmipStream) -> Result<Option<Presented>, IdentifyError> {
+    fn identify(&self, stream: &BaseStream) -> Result<Option<Presented>, IdentifyError> {
         let Some(xml) = identity::identify::text(stream)? else {
             return Ok(None);
         };
@@ -152,6 +152,7 @@ impl XmipStreamIdentifier for Saml {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use stream::XmipStream;
     use xcore::{Established, Layer, XmipStreamId};
 
     const RESPONSE: &str = concat!(
